@@ -539,8 +539,10 @@ class DSV4PoolConfigurator(MemoryPoolConfigurator):
         self.indexer_head_dim = cfg.index_head_dim
         self.context_len = mr.model_config.context_len
         # PP-local slice; matches DeepSeekV4TokenToKVPool's stage_ratios.
-        self.compression_ratios = cfg.compress_ratios[mr.start_layer : mr.end_layer]
-        if mr.pp_size > 1:
+        self.compression_ratios = cfg.compress_ratios[
+            mr.layer_info.start_layer : mr.layer_info.end_layer
+        ]
+        if mr.ps.pp_size > 1:
             logger.info(
                 f"DSV4 pool PP slice: rank={mr.pp_group.rank_in_group} "
                 f"layers=[{mr.start_layer},{mr.end_layer}) "
