@@ -93,7 +93,6 @@ from sglang.srt.layers.cp.utils import (
     get_cp_strategy,
 )
 from sglang.srt.layers.logits_processor import LogitsProcessorOutput
-from sglang.srt.layers.model_parallel import tensor_parallel
 from sglang.srt.layers.moe.hash_topk import HashTopK
 from sglang.srt.layers.moe.topk import TopK
 from sglang.srt.layers.sampler import create_sampler
@@ -148,6 +147,10 @@ from sglang.srt.model_executor.model_runner_components.ngram_embedding_manager i
 )
 from sglang.srt.model_executor.model_runner_components.remote_instance_weight_transport import (
     RemoteInstanceWeightTransport,
+)
+from sglang.srt.model_executor.model_runner_components.spec_aux_hidden_state import (
+    SpecAuxHiddenStateConfig,
+    resolve_spec_aux_hidden_state_config,
 )
 from sglang.srt.model_executor.model_runner_components.weight_exporter import (
     WeightExporter,
@@ -1214,7 +1217,9 @@ class ModelRunner:
                     f"Model {self.model.__class__.__name__} does not implement "
                     "set_dflash_layers_to_capture, which is required for DFLASH."
                 )
-            self.model.set_dflash_layers_to_capture(self.spec_aux_config.dflash_target_layer_ids)
+            self.model.set_dflash_layers_to_capture(
+                self.spec_aux_config.dflash_target_layer_ids
+            )
 
     def check_quantized_moe_compatibility(self):
         check_quantized_moe_compatibility(
@@ -2378,121 +2383,3 @@ class ModelRunner:
             load_format=load_format,
         )
         self.load_config = load_config
-
-
-import logging
-from typing import TYPE_CHECKING, Any, Optional
-
-import msgspec
-
-from sglang.srt.configs.model_config import ModelConfig
-
-if TYPE_CHECKING:
-    from sglang.srt.server_args import ServerArgs
-    from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
-
-logger = logging.getLogger(__name__)
-
-
-class SpecAuxHiddenStateConfig(msgspec.Struct, kw_only=True):
-    eagle_use_aux_hidden_state: bool = False
-    eagle_draft_num_layers: Optional[int] = None
-    eagle_aux_hidden_state_layer_ids: Any = None
-    dflash_use_aux_hidden_state: bool = False
-    dflash_draft_num_layers: Optional[int] = None
-    dflash_target_layer_ids: Any = None
-
-
-def resolve_spec_aux_hidden_state_config(
-    *,
-    server_args: ServerArgs,
-    model_config: ModelConfig,
-    spec_algorithm: SpeculativeAlgorithm,
-    is_draft_worker: bool,
-) -> SpecAuxHiddenStateConfig:
-    config = SpecAuxHiddenStateConfig()
-
-    if (
-        (spec_algorithm.is_eagle() or spec_algorithm.is_standalone())
-        and not is_draft_worker
-        and server_args.speculative_draft_model_path
-    ):
-        # Load draft config to get layer count for KV cache sizing
-        draft_model_config = ModelConfig.from_server_args(
-            server_args,
-            model_path=server_args.speculative_draft_model_path,
-            model_revision=server_args.speculative_draft_model_revision,
-            is_draft_model=True,
-        )
-        num_nextn_predict_layers = draft_model_config.num_nextn_predict_layers
-        if num_nextn_predict_layers is not None:
-            config.eagle_draft_num_layers = int(num_nextn_predict_layers)
-        else:
-            config.eagle_draft_num_layers = int(
-                max(
-                    draft_model_config.num_hidden_layers,
-                    draft_model_config.num_attention_layers,
-                )
-            )
-
-        if spec_algorithm.is_eagle3():
-            config.eagle_use_aux_hidden_state = True
-            try:
-                eagle_config = getattr(
-                    draft_model_config.hf_config, "eagle_config", None
-                )
-                config.eagle_use_aux_hidden_state = eagle_config.get(
-                    "use_aux_hidden_state", True
-                )
-                config.eagle_aux_hidden_state_layer_ids = eagle_config[
-                    "eagle_aux_hidden_state_layer_ids"
-                ]
-            except:
-                # if there is no aux layer, set to None
-                config.eagle_aux_hidden_state_layer_ids = None
-
-    if spec_algorithm.is_dflash() and not is_draft_worker:
-        from sglang.srt.speculative.dflash_utils import parse_dflash_draft_config
-
-        # Select target layers to capture for building DFlash context features.
-        draft_model_config = ModelConfig.from_server_args(
-            server_args,
-            model_path=(server_args.speculative_draft_model_path),
-            model_revision=server_args.speculative_draft_model_revision,
-            is_draft_model=True,
-        )
-        dflash_draft_config = parse_dflash_draft_config(
-            draft_hf_config=draft_model_config.hf_config
-        )
-        draft_num_layers = dflash_draft_config.require_num_layers()
-        trained_target_layers = dflash_draft_config.num_target_layers
-
-        target_num_layers = getattr(
-            model_config.hf_text_config, "num_hidden_layers", None
-        )
-        if target_num_layers is None:
-            raise ValueError(
-                "DFLASH requires target num_hidden_layers in config. "
-                f"Got target={target_num_layers}."
-            )
-        target_num_layers = int(target_num_layers)
-
-        if (
-            trained_target_layers is not None
-            and trained_target_layers != target_num_layers
-        ):
-            logger.warning(
-                "DFLASH draft config num_target_layers=%s differs from runtime target num_hidden_layers=%s; "
-                "selecting capture layers based on the runtime target model.",
-                trained_target_layers,
-                target_num_layers,
-            )
-
-        config.dflash_use_aux_hidden_state = True
-        config.dflash_draft_num_layers = int(draft_num_layers)
-        config.dflash_target_layer_ids = dflash_draft_config.resolve_target_layer_ids(
-            target_num_layers=int(target_num_layers),
-            draft_num_layers=int(draft_num_layers),
-        )
-
-    return config
