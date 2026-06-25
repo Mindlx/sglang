@@ -545,7 +545,7 @@ class DSV4PoolConfigurator(MemoryPoolConfigurator):
         if kvc.ps.pp_size > 1:
             logger.info(
                 f"DSV4 pool PP slice: rank={kvc.pp_group.rank_in_group} "
-                f"layers=[{kvc.start_layer},{kvc.end_layer}) "
+                f"layers=[{kvc.layer_info.start_layer},{kvc.layer_info.end_layer}) "
                 f"local={len(self.compression_ratios)}/{len(cfg.compress_ratios)}"
             )
         self.swa_page_size = cfg.window_size
