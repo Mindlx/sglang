@@ -50,7 +50,6 @@ from sglang.srt.distributed.parallel_state_wrapper import ParallelState
 from sglang.srt.dllm.config import DllmConfig
 from sglang.srt.elastic_ep.elastic_ep import (
     ElasticEPStateManager,
-    get_healthy_expert_location_src_rank,
     join_process_groups,
     maybe_rebalance_after_rank_fault,
     maybe_recover_ep_ranks,
@@ -65,7 +64,6 @@ from sglang.srt.eplb.expert_distribution import (
     set_global_expert_distribution_recorder,
 )
 from sglang.srt.eplb.expert_location import (
-    broadcast_global_expert_location_metadata,
     compute_initial_expert_location_metadata,
     format_expert_location_layout,
     get_global_expert_location_metadata,
@@ -194,7 +192,6 @@ from sglang.srt.state_capturer.routed_experts import (
     set_global_experts_capturer,
 )
 from sglang.srt.utils import (
-    broadcast_pyobj,
     cpu_has_amx_support,
     enable_show_time_cost,
     get_available_gpu_memory,
@@ -1502,7 +1499,3 @@ class ModelRunner:
             load_format=load_format,
         )
         self.load_config = load_config
-
-
-
-    _refresh_ep_members()
