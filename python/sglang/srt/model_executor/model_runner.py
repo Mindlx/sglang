@@ -125,6 +125,7 @@ from sglang.srt.model_executor.forward_context import (
 )
 from sglang.srt.model_executor.graph_shared_output import GraphSharedOutput
 from sglang.srt.model_executor.hook_manager import register_forward_hooks
+from sglang.srt.model_executor.model_runner_components import misc_utils
 from sglang.srt.model_executor.model_runner_components.layer_setup import (
     ModelLayerInfo,
     adjust_hybrid_swa_layer_ids,
@@ -141,9 +142,6 @@ from sglang.srt.model_executor.model_runner_components.load_model_utils import (
     maybe_trigger_remote_instance_nccl_send_group,
     report_online_quantization,
     resolve_sliding_window_size,
-)
-from sglang.srt.model_executor.model_runner_components.misc_utils import (
-    create_msprobe_debugger,
 )
 from sglang.srt.model_executor.model_runner_components.ngram_embedding_manager import (
     NgramEmbeddingManager,
@@ -491,8 +489,9 @@ class ModelRunner:
         self.init_weight_updater()
         self.init_weight_exporter()
 
+
     def init_msprobe(self):
-        self.msprobe_debugger = create_msprobe_debugger(self.server_args)
+        self.msprobe_debugger = misc_utils.create_msprobe_debugger(self.server_args)
 
     def init_weight_updater(self):
         self.weight_updater = WeightUpdater(
@@ -1206,9 +1205,7 @@ class ModelRunner:
                     f"Model {self.model.__class__.__name__} does not implement "
                     "set_dflash_layers_to_capture, which is required for DFLASH."
                 )
-            self.model.set_dflash_layers_to_capture(
-                self.spec_aux_config.dflash_target_layer_ids
-            )
+            self.model.set_dflash_layers_to_capture(self.spec_aux_config.dflash_target_layer_ids)
 
     def check_quantized_moe_compatibility(self):
         check_quantized_moe_compatibility(
