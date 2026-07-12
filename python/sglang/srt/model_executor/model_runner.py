@@ -47,10 +47,10 @@ from sglang.srt.debug_utils.tensor_dump_forward_hook import (
     register_forward_hook_for_model,
 )
 from sglang.srt.distributed import (
+    bootstrap,
     get_tp_group,
     get_world_group,
 )
-from sglang.srt.distributed.bootstrap import init_torch_distributed
 from sglang.srt.distributed.device_communicators.pynccl_allocator import (
     prealloc_symmetric_memory_pool,
 )
@@ -1077,7 +1077,7 @@ class ModelRunner(ModelRunnerKVCacheMixin):
                 )
 
     def init_torch_distributed(self):
-        result = init_torch_distributed(
+        result = bootstrap.init_torch_distributed(
             server_args=self.server_args,
             model_config=self.model_config,
             device=self.device,
