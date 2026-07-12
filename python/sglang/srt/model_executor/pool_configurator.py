@@ -144,7 +144,7 @@ class DefaultPoolConfigurator(MemoryPoolConfigurator):
         if (
             mr.spec_algorithm.is_eagle() or mr.spec_algorithm.is_standalone()
         ) and not mr.is_draft_worker:
-            eagle_draft_num_layers = getattr(mr, "eagle_draft_num_layers", None)
+            eagle_draft_num_layers = mr.spec_aux_config.eagle_draft_num_layers
             if (
                 eagle_draft_num_layers is not None
                 and int(eagle_draft_num_layers) > 0
@@ -161,7 +161,7 @@ class DefaultPoolConfigurator(MemoryPoolConfigurator):
                 scale_kv_cell_size_per_token_for_dflash,
             )
 
-            draft_num_layers = mr.dflash_draft_num_layers
+            draft_num_layers = mr.spec_aux_config.dflash_draft_num_layers
             if (
                 draft_num_layers is not None
                 and int(draft_num_layers) > 0
@@ -230,10 +230,14 @@ class DefaultPoolConfigurator(MemoryPoolConfigurator):
             )
 
             local_dense_layer_ids = [
-                l for l in dense_layer_ids if mr.start_layer <= l < mr.end_layer
+                l
+                for l in dense_layer_ids
+                if mr.layer_info.start_layer <= l < mr.layer_info.end_layer
             ]
             local_sparse_layer_ids = [
-                l for l in sparse_layer_ids if mr.start_layer <= l < mr.end_layer
+                l
+                for l in sparse_layer_ids
+                if mr.layer_info.start_layer <= l < mr.layer_info.end_layer
             ]
             num_dense = len(local_dense_layer_ids)
             num_sparse = len(local_sparse_layer_ids)
@@ -332,7 +336,7 @@ class HybridSWAPoolConfigurator(MemoryPoolConfigurator):
         if (
             mr.spec_algorithm.is_eagle() or mr.spec_algorithm.is_standalone()
         ) and not mr.is_draft_worker:
-            draft_layers = getattr(mr, "eagle_draft_num_layers", None)
+            draft_layers = mr.spec_aux_config.eagle_draft_num_layers
             if draft_layers is not None and int(draft_layers) > 0:
                 self._draft_full_layers_num = int(draft_layers)
 
